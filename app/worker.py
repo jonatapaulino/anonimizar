@@ -175,7 +175,20 @@ async def processar_evento(payload: dict, st_origem, st_dest,
     # gate de residual (POC): PII ainda visível na saída NÃO vai
     # para o bucket anonimizado — falha determinística na trilha.
     # O log carrega contagens por tipo, nunca os valores.
-    total_res, por_tipo = pii_residual.residuo_bytes(anonimizado)
+    try:
+        total_res, por_tipo = pii_residual.residuo_bytes(anonimizado)
+    except pii_residual.VerificacaoInconclusiva as e:
+        # não verificado != limpo: fail-closed, mesma forma das
+        # outras falhas determinísticas (sem retry, nada gravado)
+        if repo is not None:
+            async with repo.transacao() as tx:
+                await tx.encadear_uma_vez(
+                    _uuid.UUID(doc),
+                    ev_falha_anonimizacao(
+                        doc, "verificacao_inconclusiva"))
+        log.warning("worker: %s verificacao_inconclusiva (%s) — "
+                    "falha_anonimizacao (sem retry)", doc, e)
+        return doc
     if total_res:
         if repo is not None:
             async with repo.transacao() as tx:

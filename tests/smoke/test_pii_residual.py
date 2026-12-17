@@ -182,6 +182,61 @@ class TestGateWorker:
             out.id)]
         assert f"doc_anonimizado:{doc}" in evs
 
+    def test_extracao_falha_e_inconclusiva_nao_limpo(
+            self, monkeypatch):
+        """Nenhuma leitura funciona (PDF quebrado E não-utf-8)
+        NÃO pode virar (0, zeros) — seria limpo sem ter lido."""
+        from app import motor_langchain, pii_residual
+
+        def _quebra(_):
+            raise ValueError("pdf corrompido")
+        monkeypatch.setattr(motor_langchain, "extrair_texto", _quebra)
+        with pytest.raises(pii_residual.VerificacaoInconclusiva):
+            pii_residual.residuo_bytes(b"%PDF-1.4 \xff\xfe\x00")
+        with pytest.raises(pii_residual.VerificacaoInconclusiva):
+            pii_residual.residuo_bytes(b"\xff\xfe binario")
+
+    def test_pdf_falso_legivel_e_verificado(self, monkeypatch):
+        """%PDF que o pypdf não abre mas é texto utf-8: o gate lê
+        e CONTA (mesma regra de `medir`) — não passa às cegas."""
+        from app import motor_langchain, pii_residual
+
+        def _quebra(_):
+            raise ValueError("pdf corrompido")
+        monkeypatch.setattr(motor_langchain, "extrair_texto", _quebra)
+        total, por_tipo = pii_residual.residuo_bytes(
+            b"%PDF-1.4 CPF 111.222.333-44 no corpo")
+        assert total >= 1 and por_tipo["cpf"] >= 1
+
+    async def test_inconclusiva_vira_falha_sem_gravar(
+            self, org_a, payload_criacao, monkeypatch):
+        """Saída legível para `medir` mas ilegível para o gate:
+        falha_anonimizacao:verificacao_inconclusiva, nada no
+        bucket, nenhum doc_anonimizado."""
+        from app import pii_residual
+
+        def _inconclusivo(_):
+            raise pii_residual.VerificacaoInconclusiva("ValueError")
+        monkeypatch.setattr(pii_residual, "residuo_bytes",
+                            _inconclusivo)
+        out = await org_a.criar(payload_criacao)
+        doc = str(out.id)
+        st_dest = ArmazenamentoMemoria(
+            "tjpa", nome_bucket="tjpa-docs-anonimizados")
+        bruto = (f"Requerente {TAG}, processo {CASO}.").encode()
+        await org_a.storage.guardar(doc, io.BytesIO(bruto))
+        await processar_evento(
+            {"id_documento": doc, "orgao_no": "tjpa",
+             "id_processo": CASO}, org_a.storage, st_dest,
+            StubMotorIA(atraso=0), repo=org_a.repo)
+        assert not await st_dest.existe(doc)
+        evs = [t["evento"] for t in await org_a.repo.trilha(
+            out.id)]
+        assert (f"falha_anonimizacao:{doc}:verificacao_inconclusiva"
+                in evs)
+        assert not any(e.startswith("doc_anonimizado:")
+                       for e in evs)
+
     async def test_log_so_contagens_sem_valores(self, caplog):
         import logging
         from app.worker import FabricaStorages

@@ -95,14 +95,25 @@ def residuo(texto_saida: str) -> tuple[int, dict[str, int]]:
     return sum(c.values()), c
 
 
+class VerificacaoInconclusiva(Exception):
+    """O gate não conseguiu LER a saída — não é saída limpa.
+    Fail-closed: o chamador não publica o documento."""
+
+
 def residuo_bytes(dados: bytes) -> tuple[int, dict[str, int]]:
-    """Extrai texto da saída (PDF via pypdf, senão utf-8) e
-    conta. Sem texto extraível -> (0, zeros): o gate de
-    legibilidade em `medir` já tratou esse caso antes."""
-    try:
-        if dados.startswith(b"%PDF"):
+    """Extrai texto da saída com a MESMA regra de leitura de
+    `metricas._texto` (PDF via pypdf; magic %PDF falso cai p/
+    utf-8 estrito) e conta. Se nenhuma leitura funciona, NÃO
+    devolve (0, zeros) — isso seria 'limpo' sem ter verificado:
+    levanta `VerificacaoInconclusiva` (fail-closed)."""
+    if dados.startswith(b"%PDF"):
+        try:
             from app.motor_langchain import extrair_texto
             return residuo(extrair_texto(dados))
-        return residuo(dados.decode("utf-8", errors="replace"))
-    except Exception:
-        return 0, {k: 0 for k in _RE}
+        except Exception:
+            pass                  # magic %PDF falso: cai p/ utf-8
+    try:
+        txt = dados.decode("utf-8")
+    except UnicodeDecodeError as e:
+        raise VerificacaoInconclusiva(type(e).__name__) from e
+    return residuo(txt)
