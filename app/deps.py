@@ -43,6 +43,23 @@ class ErroAuth(RuntimeError):
         self.motivo = motivo_interno      # só para log interno
 
 
+def borda_segredo_obrigatorio() -> bool:
+    """`BORDA_SEGREDO_OBRIGATORIO=1` (compose de referência): o
+    segredo do par nginx↔API deixa de ser opcional — a identidade
+    não depende só de a rede `interna` estar bem montada."""
+    return os.environ.get("BORDA_SEGREDO_OBRIGATORIO") == "1"
+
+
+def checar_config_borda() -> None:
+    """Checagem de subida: obrigatório sem segredo = não sobe
+    (erro visível no deploy, não 401 em toda chamada)."""
+    if borda_segredo_obrigatorio() and \
+            not os.environ.get("BORDA_SEGREDO"):
+        raise SystemExit(
+            "BORDA_SEGREDO_OBRIGATORIO=1 mas BORDA_SEGREDO não "
+            "definido — a API não sobe sem o segredo da borda")
+
+
 def orgao_atual(req: Request) -> str:
     """Identidade autenticada do chamador — três portões,
     todos 401 opacos (o motivo fino fica só no log):
@@ -68,6 +85,11 @@ def orgao_atual(req: Request) -> str:
                     req.url.path)
         raise ErroAuth("identidade fora do formato OrgaoID")
     segredo = os.environ.get("BORDA_SEGREDO")
+    if not segredo and borda_segredo_obrigatorio():
+        # nó configurado para exigir o segredo, mas ele sumiu do
+        # ambiente: recusa tudo em vez de cair no modo aberto
+        log.error("BORDA_SEGREDO_OBRIGATORIO=1 sem BORDA_SEGREDO")
+        raise ErroAuth("segredo de borda não configurado")
     if segredo:
         dado = req.headers.get(HDR_SEGREDO) or ""
         if not hmac.compare_digest(dado.encode(),

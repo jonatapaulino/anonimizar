@@ -628,3 +628,22 @@ class TestBordaIdentidade:
         assert orgao_atual(_req(
             {"x-cliente-orgao": "tjpa",
              "x-borda-segredo": "segredo-par-nginx"})) == "tjpa"
+
+    def test_segredo_obrigatorio_sem_valor_recusa(self, monkeypatch):
+        """BORDA_SEGREDO_OBRIGATORIO=1 e segredo ausente: não cai
+        no modo aberto — a API não sobe e, se subir, recusa."""
+        from app.deps import ErroAuth, checar_config_borda, orgao_atual
+        monkeypatch.setenv("BORDA_SEGREDO_OBRIGATORIO", "1")
+        monkeypatch.delenv("BORDA_SEGREDO", raising=False)
+        with pytest.raises(SystemExit):
+            checar_config_borda()
+        with pytest.raises(SystemExit):
+            create_app("tjpa")
+        with pytest.raises(ErroAuth):
+            orgao_atual(_req({"x-cliente-orgao": "tjpa"}))
+
+    def test_segredo_obrigatorio_com_valor_sobe(self, monkeypatch):
+        from app.deps import checar_config_borda
+        monkeypatch.setenv("BORDA_SEGREDO_OBRIGATORIO", "1")
+        monkeypatch.setenv("BORDA_SEGREDO", "s")
+        checar_config_borda()                # não levanta

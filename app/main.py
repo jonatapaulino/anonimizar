@@ -171,7 +171,9 @@ def create_app(orgao: str, repo: Repositorio = None,
     # produção: Vault); ausente => bypass (dev/teste injetam
     # storage/memória).
     from app.cofre import fonte_de_env
+    from app.deps import checar_config_borda
     from app.middleware_e2e import MiddlewareE2E
+    checar_config_borda()       # segredo de borda exigido => presente
     _f = fonte_de_env()
     chaves_e2e = _f.chaves() if _f else None
     app.add_middleware(

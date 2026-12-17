@@ -86,8 +86,18 @@ class LangChainMotorIA:
 
     @classmethod
     def de_env(cls):
-        """IA_LLM=openai|google; IA_MODEL escolhe o modelo."""
-        prov = os.environ.get("IA_LLM", "openai")
+        """IA_LLM=openai|google; IA_MODEL escolhe o modelo.
+
+        Fail-closed: IA_LLM é EXPLÍCITA. Os dois provedores são
+        egress externo — o documento sai do perímetro soberano.
+        Um default silencioso (antes: openai) mandava documento
+        jurídico para fora sem ninguém ter escolhido isso."""
+        prov = os.environ.get("IA_LLM")
+        if not prov:
+            raise SystemExit(
+                "IA_LLM não definida — openai|google enviam o "
+                "documento para fora do nó; a escolha tem de ser "
+                "explícita (motor soberano: IA_ENGINE=ollama)")
         if prov == "openai":
             from langchain_openai import ChatOpenAI
             llm = ChatOpenAI(

@@ -82,6 +82,19 @@ def test_e2e_obrigatorio_na_api(comp):
     assert "E2E_CHAVE" in env and env["E2E_CHAVE"] is None
 
 
+def test_borda_segredo_obrigatorio(comp):
+    """Identidade não depende só da rede: a API exige o segredo do
+    par nginx↔API, e o nginx monta o include que o envia."""
+    env = comp["services"]["api"].get("environment", {})
+    assert env.get("BORDA_SEGREDO_OBRIGATORIO") == "1"
+    # declarado vazio = passthrough; literal aqui = segredo no repo
+    assert "BORDA_SEGREDO" in env and env["BORDA_SEGREDO"] is None
+    vols = comp["services"]["nginx"].get("volumes", [])
+    assert "/etc/nginx/segredos" in {v.split(":")[1] for v in vols}
+    conf = (COMPOSE.parent / "nginx.conf").read_text(encoding="utf-8")
+    assert "include /etc/nginx/segredos/*.conf;" in conf
+
+
 def test_nginx_monta_terminador_mtls(comp):
     """O terminador TLS/mTLS só funciona com conf + certs montados
     (identidade do cliente -> X-Cliente-Orgao)."""

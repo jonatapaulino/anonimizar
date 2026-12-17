@@ -22,6 +22,9 @@ services:
     volumes:
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - ./certs:/etc/nginx/certs:ro   # node.crt/node.key/ca.crt
+      # borda.conf: proxy_set_header X-Borda-Segredo "<valor>";
+      # gerado no deploy (gitignored), mesmo valor do BORDA_SEGREDO
+      - ./segredos:/etc/nginx/segredos:ro
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges]
@@ -32,6 +35,11 @@ services:
     environment:
       # Blindagem E2E obrigatória: plaintext em /v1/ => 415.
       E2E_OBRIGATORIO: "1"
+      # Identidade não depende só da rede: a API exige o segredo
+      # que só o nginx do nó conhece (deploy/segredos/borda.conf).
+      # Obrigatório sem segredo => a API não sobe.
+      BORDA_SEGREDO_OBRIGATORIO: "1"
+      BORDA_SEGREDO:           # passthrough do ambiente/Vault
       # Frescura anti-replay: envelope mais velho/futuro que a
       # janela é rejeitado (ms). Padrão interno 300000 = 5 min;
       # pares precisam de NTP sincronizado.

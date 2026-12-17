@@ -76,6 +76,20 @@ class TestMotorComLLMFalso:
         assert motor.llm.msgs is None            # LLM não chamado
 
 
+class TestEscolhaProvedor:
+    def test_sem_ia_llm_nao_sobe(self, monkeypatch):
+        """Sem IA_LLM o motor NÃO assume openai: os provedores são
+        egress externo — documento sairia do nó sem escolha."""
+        monkeypatch.delenv("IA_LLM", raising=False)
+        with pytest.raises(SystemExit):
+            LangChainMotorIA.de_env()
+
+    def test_ia_llm_desconhecido_recusa(self, monkeypatch):
+        monkeypatch.setenv("IA_LLM", "qualquer")
+        with pytest.raises(ValueError):
+            LangChainMotorIA.de_env()
+
+
 # ---------- motor real (só com chave de API) ----------
 _TEM_CHAVE = (os.environ.get("OPENAI_API_KEY")
               or os.environ.get("GOOGLE_API_KEY"))
