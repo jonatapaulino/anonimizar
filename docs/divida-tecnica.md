@@ -173,3 +173,51 @@ concorrência no ASGI:
   exatamente um quadro; downloads > CHUNK (64 KiB) chegam em N.
   `_abrir_resposta` junta os quadros na ordem com a mesma
   rotação de chaves de `abrir_todas`.
+
+## Resolvido — revisão de falhas (17/12): três fail-open fechados
+
+Revisão de "o que publica ou expõe em silêncio". Os três
+caminhos agora falham fechado — bloqueiam e avisam em vez de
+seguir no modo aberto:
+
+- **Gate de PII inconclusivo passava como limpo** (`dfaaa00`).
+  `pii_residual.residuo_bytes` devolvia `(0, zeros)` quando a
+  extração de texto falhava — saída **não verificada** ia para o
+  bucket anonimizado. `metricas.medir` usa outra leitura (`%PDF`
+  falso cai p/ utf-8), então a saída podia ser "legível" para a
+  métrica e ilegível para o gate. Agora o gate usa a mesma regra
+  de leitura e, se nada for legível, levanta
+  `VerificacaoInconclusiva`: o worker grava
+  `falha_anonimizacao:{id}:verificacao_inconclusiva`, nada no
+  bucket, sem retry. Testes em `test_pii_residual.py`.
+- **`IA_LLM` com default `openai`** (`6062268`).
+  `IA_ENGINE=langchain` sem `IA_LLM` mandava o documento para a
+  OpenAI sem ninguém ter escolhido isso. Agora `IA_LLM` ausente
+  aborta a subida (mesmo padrão de `IA_ENGINE`). O item "LLM
+  local como default soberano" (Anonimização) segue aberto: o
+  default silencioso saiu, mas `openai|google` ainda existem
+  como opção explícita.
+- **`BORDA_SEGREDO` opcional em todo deploy** (`6062268`). A
+  identidade do órgão dependia só de a rede `interna` estar bem
+  montada, e o nginx nem enviava o segredo. Agora
+  `deploy/compose.yaml` declara `BORDA_SEGREDO_OBRIGATORIO=1`: a
+  API não sobe sem `BORDA_SEGREDO` e recusa (401) se ele sumir.
+  O nginx envia o cabeçalho por
+  `include /etc/nginx/segredos/*.conf` — arquivo gerado no
+  deploy (`deploy/segredos/borda.conf`, gitignored) com
+  `proxy_set_header X-Borda-Segredo "<valor>";`. Sem o arquivo
+  (dev/malha) o include não faz nada; `nginx -t` validado nos
+  dois casos. Testes em `test_seguranca_b.py` e
+  `test_isolamento.py`.
+
+### Pendente da revisão de 17/12
+
+- O gate de PII **não detecta nome livre** (só formatos e nome
+  após rótulos de menção) — limite declarado; cobertura real
+  exige o NER discriminativo na porta `MotorIA`.
+- A malha sobe com `IA_ENGINE: stub` (devolve o documento
+  original): não é base para ambiente institucional.
+- Ambiente local: o pacote `google-search-results` instala um
+  `tests/` em site-packages que sombreia o `tests/` do projeto e
+  quebra o `pytest -q`; `aio_pika` ausente faz
+  `test_sniffer_e2e` falhar fora do contêiner.

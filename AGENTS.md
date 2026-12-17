@@ -14,7 +14,13 @@ anonimização e tramitação de documentos jurídicos. Repo privado:
 - Idempotência por `(orgao, chave)` — reenvio é eco.
 - `pii_residual`: residual>0 → `falha_anonimizacao:{id}:residual_pii`
   na trilha, **sem gravação** no bucket anonimizado. Logs só
-  **contam** por tipo — nunca logar valores de PII.
+  **contam** por tipo — nunca logar valores de PII. Saída que o
+  gate não consegue ler também bloqueia
+  (`:verificacao_inconclusiva`) — não verificado ≠ limpo.
+- Fail-closed nas escolhas de deploy: `IA_ENGINE` e `IA_LLM`
+  explícitas (sem default de egress); compose de referência
+  exige `BORDA_SEGREDO` (`BORDA_SEGREDO_OBRIGATORIO=1`, nginx
+  envia via `deploy/segredos/borda.conf`, gitignored).
 - `MotorIA.anonimizar(bytes)->bytes` é porta permutável: trocar o
   motor não toca worker/trilha/buckets.
 
