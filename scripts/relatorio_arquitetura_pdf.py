@@ -256,6 +256,9 @@ def main():
         "saida_ilegivel",
         "residual PII > 0 -> falha_anonimizacao:{id}:residual_pii"
         " (nada e gravado no bucket anonimizado)",
+        "gate nao consegue ler a saida -> falha_anonimizacao:{id}:"
+        "verificacao_inconclusiva (nao verificado nao e limpo: "
+        "nada e gravado)",
         "sucesso -> objeto em <org>-docs-anonimizados + "
         "doc_anonimizado:{id}"]:
         r.bullet(b)
